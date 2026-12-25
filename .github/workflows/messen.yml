@@ -1,0 +1,35 @@
+name: Messen
+on: { workflow_dispatch: }
+permissions: { contents: read }
+jobs:
+  land:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        l: [europe/germany, europe/france, europe/italy, europe/spain, europe/great-britain, europe/poland, europe/austria, europe/switzerland, europe/liechtenstein, europe/netherlands, europe/belgium, europe/luxembourg, europe/denmark, europe/norway, europe/sweden, europe/finland, europe/iceland, europe/ireland-and-northern-ireland, europe/portugal, europe/andorra, europe/monaco, europe/malta, europe/czech-republic, europe/slovakia, europe/hungary, europe/slovenia, europe/croatia, europe/bosnia-herzegovina, europe/serbia, europe/montenegro, europe/kosovo, europe/albania, europe/macedonia, europe/greece, europe/bulgaria, europe/romania, europe/moldova, europe/ukraine, europe/belarus, europe/estonia, europe/latvia, europe/lithuania, europe/cyprus, europe/turkey, asia/syria, asia/lebanon, asia/jordan, asia/israel-and-palestine, asia/iraq, asia/iran, asia/gcc-states, asia/yemen, africa/egypt]
+    steps:
+      - name: Messen
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool >/dev/null; pip install -q osmium
+          sleep $((RANDOM % 20)); curl -fsSL --retry 5 --retry-delay 20 -o l.pbf https://download.geofabrik.de/${{ matrix.l }}-latest.osm.pbf
+          osmium tags-filter l.pbf w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified,residential,living_street n/highway=speed_camera -o f.pbf; rm l.pbf
+          python3 - <<'P'
+          import osmium,os
+          G={'motorway':0,'trunk':0,'primary':1,'secondary':1,'tertiary':2,'unclassified':2,'residential':2,'living_street':2}
+          a=[0.0]*3; b=[0.0]*3; cam=0
+          for o in osmium.FileProcessor('f.pbf').with_locations():
+              t=o.tags; h=t.get('highway')
+              if o.is_node():
+                  cam+=h=='speed_camera'; continue
+              if not o.is_way() or h is None: continue
+              g=G.get(h.replace('_link',''))
+              if g is None: continue
+              try: m=osmium.geom.haversine_distance(o.nodes)
+              except Exception: continue
+              a[g]+=m
+              if h=='living_street' or any(k in t for k in ('maxspeed','maxspeed:forward','maxspeed:variable','maxspeed:type','source:maxspeed','zone:maxspeed')): b[g]+=m
+          print('ERGEBNIS','${{ matrix.l }}',os.path.getsize('f.pbf')//1048576,'MB',*[f'{x/1e3:.0f}km {100*y/max(x,1):.0f}%' for x,y in zip(a,b)],'blitzer',cam)
+          P
