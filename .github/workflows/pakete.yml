@@ -1,0 +1,44 @@
+name: Kartenpakete
+on:
+  workflow_dispatch:
+  schedule: [{ cron: '17 3 5 * *' }]
+permissions: { contents: write }
+jobs:
+  pakete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Pakete bauen
+        run: |
+          mkdir -p /tmp/p /tmp/k /tmp/aus && javac -encoding UTF-8 -d /tmp/p $(find src -name '*.java')
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool >/dev/null
+          H='motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified,residential,living_street'
+          L='baden-wuerttemberg bayern brandenburg hamburg hessen mecklenburg-vorpommern niedersachsen nordrhein-westfalen rheinland-pfalz saarland sachsen sachsen-anhalt schleswig-holstein thueringen'
+          G=https://download.geofabrik.de/europe/germany; cd /tmp/k
+          for l in $L; do
+            curl -fsSL --retry 4 -o l.pbf $G/$l-latest.osm.pbf; curl -fsSL --retry 4 -o $l.poly $G/$l.poly
+            osmium tags-filter l.pbf w/highway=$H nwr/amenity=school,kindergarten -o f-$l.pbf --overwrite; rm l.pbf
+          done
+          osmium merge f-*.pbf -o de.pbf && rm f-*.pbf && ls -l de.pbf
+          for l in $L; do
+            osmium extract -b "$(java -cp /tmp/p de.hawash.tempo.core.PackTool rand $l.poly)" de.pbf -o x.pbf --overwrite
+            osmium export x.pbf -a type,id -f geojsonseq -o x.json --overwrite
+            java -Xmx12g -cp /tmp/p de.hawash.tempo.core.PackTool x.json $l.poly /tmp/aus/$l.zip
+          done
+          python3 - <<'P'
+          import os,json,hashlib,time
+          N={'baden-wuerttemberg':'Baden-Württemberg','bayern':'Bayern','brandenburg':'Berlin und Brandenburg','hamburg':'Hamburg','hessen':'Hessen','mecklenburg-vorpommern':'Mecklenburg-Vorpommern','niedersachsen':'Niedersachsen und Bremen','nordrhein-westfalen':'Nordrhein-Westfalen','rheinland-pfalz':'Rheinland-Pfalz','saarland':'Saarland','sachsen':'Sachsen','sachsen-anhalt':'Sachsen-Anhalt','schleswig-holstein':'Schleswig-Holstein','thueringen':'Thüringen'}
+          D='/tmp/aus/'; l=[]
+          for i,n in N.items():
+              f=D+i+'.zip'; l.append({'id':i,'name':n,'bytes':os.path.getsize(f),'stand':int(time.time()*1000),'sha256':hashlib.sha256(open(f,'rb').read()).hexdigest()})
+          json.dump({'pakete':l},open(D+'liste.json','w'),ensure_ascii=False); print('SUMME',sum(x['bytes'] for x in l)//1048576,'MB')
+          P
+      - name: Bereitstellen
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: |
+          gh release view karten >/dev/null 2>&1 || gh release create karten --title "Kartenpakete" --notes "Tempolimits aus OpenStreetMap, © OpenStreetMap-Mitwirkende, Lizenz ODbL 1.0"
+          gh release upload karten /tmp/aus/*.zip --clobber
+          gh release upload karten /tmp/aus/liste.json --clobber
