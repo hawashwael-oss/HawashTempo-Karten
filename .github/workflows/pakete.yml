@@ -1,10 +1,12 @@
 name: Kartenpakete
 on:
   workflow_dispatch:
+    inputs: { nur_ausland: { type: boolean, default: false } }
   schedule: [{ cron: '17 3 5 * *' }]
-permissions: { contents: write }
+permissions: { contents: write, actions: write }
 jobs:
   pakete:
+    if: ${{ !inputs.nur_ausland }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -42,3 +44,82 @@ jobs:
           gh release view karten >/dev/null 2>&1 || gh release create karten --title "Kartenpakete" --notes "Tempolimits aus OpenStreetMap, © OpenStreetMap-Mitwirkende, Lizenz ODbL 1.0"
           gh release upload karten /tmp/aus/*.zip --clobber
           gh release upload karten /tmp/aus/liste.json --clobber
+  ausland:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      max-parallel: 5
+      matrix:
+        include:
+          - { id: at, land: at, name: "Österreich", quelle: "austria" }
+          - { id: ch, land: ch, name: "Schweiz und Liechtenstein", quelle: "switzerland liechtenstein" }
+          - { id: nl, land: nl, name: "Niederlande", quelle: "netherlands" }
+          - { id: be, land: be, name: "Belgien", quelle: "belgium" }
+          - { id: lu, land: lu, name: "Luxemburg", quelle: "luxembourg" }
+          - { id: dk, land: dk, name: "Dänemark", quelle: "denmark" }
+          - { id: pl, land: pl, name: "Polen", quelle: "poland" }
+          - { id: cz, land: cz, name: "Tschechien", quelle: "czech-republic" }
+          - { id: fr-auvergne-rhone-alpes, land: fr, name: "Auvergne-Rhône-Alpes", quelle: "france/auvergne france/rhone-alpes" }
+          - { id: fr-bourgogne-franche-comte, land: fr, name: "Bourgogne-Franche-Comté", quelle: "france/bourgogne france/franche-comte" }
+          - { id: fr-bretagne, land: fr, name: "Bretagne", quelle: "france/bretagne" }
+          - { id: fr-centre, land: fr, name: "Centre-Val de Loire", quelle: "france/centre" }
+          - { id: fr-corse, land: fr, name: "Korsika", quelle: "france/corse" }
+          - { id: fr-grand-est, land: fr, name: "Grand Est (Elsass, Lothringen)", quelle: "france/alsace france/lorraine france/champagne-ardenne" }
+          - { id: fr-hauts-de-france, land: fr, name: "Hauts-de-France", quelle: "france/nord-pas-de-calais france/picardie" }
+          - { id: fr-ile-de-france, land: fr, name: "Île-de-France (Paris)", quelle: "france/ile-de-france" }
+          - { id: fr-normandie, land: fr, name: "Normandie", quelle: "france/basse-normandie france/haute-normandie" }
+          - { id: fr-nouvelle-aquitaine, land: fr, name: "Nouvelle-Aquitaine", quelle: "france/aquitaine france/limousin france/poitou-charentes" }
+          - { id: fr-occitanie, land: fr, name: "Okzitanien (Toulouse)", quelle: "france/languedoc-roussillon france/midi-pyrenees" }
+          - { id: fr-pays-de-la-loire, land: fr, name: "Pays de la Loire", quelle: "france/pays-de-la-loire" }
+          - { id: fr-provence, land: fr, name: "Provence, Côte d’Azur", quelle: "france/provence-alpes-cote-d-azur" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Paket bauen
+        env: { ID: '${{ matrix.id }}', LAND: '${{ matrix.land }}', NAME: '${{ matrix.name }}', QUELLE: '${{ matrix.quelle }}' }
+        run: |
+          mkdir -p /tmp/p /tmp/k /tmp/aus && javac -encoding UTF-8 -d /tmp/p $(find src -name '*.java')
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool >/dev/null
+          H='motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified,residential,living_street'
+          C='curl -fsSL --retry 8 --retry-delay 25 --retry-all-errors'; cd /tmp/k; n=0
+          for q in $QUELLE; do
+            n=$((n+1)); $C -o l.pbf https://download.geofabrik.de/europe/$q-latest.osm.pbf; $C -o $n.poly https://download.geofabrik.de/europe/$q.poly
+            osmium tags-filter l.pbf w/highway=$H nwr/amenity=school,kindergarten -o f-$n.pbf --overwrite
+            osmium tags-filter l.pbf n/place=city,town -o o-$n.pbf --overwrite; rm l.pbf
+          done
+          cat [0-9]*.poly > alle.poly; osmium merge f-*.pbf -o x.pbf; osmium merge o-*.pbf -o o.pbf
+          osmium export x.pbf -a type,id -f geojsonseq -o x.json; osmium export o.pbf -a type,id -f geojsonseq -o o.json
+          java -cp /tmp/p de.hawash.tempo.core.PackTool orte o.json /tmp/aus/$ID.orte
+          java -Xmx13g -cp /tmp/p de.hawash.tempo.core.PackTool x.json alle.poly /tmp/aus/$ID.zip $LAND
+          python3 - <<'P'
+          import os,json,hashlib,time
+          e=os.environ; f='/tmp/aus/'+e['ID']+'.zip'
+          json.dump({'id':e['ID'],'land':e['LAND'],'name':e['NAME'],'bytes':os.path.getsize(f),'stand':int(time.time()*1000),'sha256':hashlib.sha256(open(f,'rb').read()).hexdigest()},open('/tmp/aus/'+e['ID']+'.json','w'),ensure_ascii=False)
+          P
+      - uses: actions/upload-artifact@v4
+        with: { name: 'paket-${{ matrix.id }}', path: /tmp/aus/, retention-days: 1, compression-level: 0 }
+  liste:
+    needs: [pakete, ausland]
+    if: ${{ !cancelled() && needs.ausland.result == 'success' && needs.pakete.result != 'failure' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: a, merge-multiple: true }
+      - name: Bereitstellen
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: |
+          gh release download karten -p liste.json
+          python3 - <<'P'
+          import json,glob
+          l=[dict(x,land='de') for x in json.load(open('liste.json'))['pakete']]
+          l+=sorted((json.load(open(f)) for f in glob.glob('a/*.json')),key=lambda x:(x['land'],x['name']))
+          assert len(l)==14+21
+          json.dump({'pakete':l},open('liste2.json','w'),ensure_ascii=False)
+          s={}
+          for x in l: s[x['land']]=s.get(x['land'],0)+x['bytes']/1048576
+          print('SUMME',{k:round(v) for k,v in s.items()})
+          P
+          for f in a/*.orte; do sed "s/$/\t$(basename $f .orte | cut -c1-2)/" $f; done | sort > orte2.tsv; wc -l orte2.tsv
+          gh release upload karten a/*.zip orte2.tsv --clobber && gh release upload karten liste2.json --clobber
+          gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" -q '.artifacts[].id' | while read i; do gh api -X DELETE repos/$GH_REPO/actions/artifacts/$i; done

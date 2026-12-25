@@ -40,7 +40,10 @@ public final class Cell {
     }
 
     /** Liest die Antwort des Kartenservers. Wirft einen Fehler, wenn sie unvollständig ist. */
-    public static Cell fromJson(int y, int x, String json) {
+    public static Cell fromJson(int y, int x, String json) { return fromJson(y, x, json, "de"); }
+
+    /** land: Kürzel wie "at", null = unbekannt */
+    public static Cell fromJson(int y, int x, String json, String land) {
         Object root = Json.parse(json);
         if (!(root instanceof Map)) throw new IllegalArgumentException("Keine Kartendaten");
         Map<?, ?> r = (Map<?, ?>) root;
@@ -57,7 +60,7 @@ public final class Cell {
             @SuppressWarnings("unchecked") Map<String, ?> t = (Map<String, ?>) tg;
             long id = ((Double) e.get("id")).longValue();
             if (Limit.str(t, "highway") != null && e.get("geometry") instanceof List) {
-                Way w = way(id, t, (List<?>) e.get("geometry"));
+                Way w = way(id, t, (List<?>) e.get("geometry"), land);
                 if (w != null) c.ways.add(w);
             } else if (Limit.str(t, "amenity") != null) {
                 Map<?, ?> pos = e.get("center") instanceof Map ? (Map<?, ?>) e.get("center") : e;
@@ -73,7 +76,7 @@ public final class Cell {
         return c;
     }
 
-    private static Way way(long id, Map<String, ?> t, List<?> g) {
+    private static Way way(long id, Map<String, ?> t, List<?> g, String land) {
         int n = g.size();
         int[] lat = new int[n], lon = new int[n];
         for (int i = 0; i < n; i++) {
@@ -82,10 +85,12 @@ public final class Cell {
             lat[i] = e7(q.get("lat"));
             lon[i] = e7(q.get("lon"));
         }
-        return way(id, t, lat, lon);
+        return way(id, t, lat, lon, land);
     }
 
-    static Way way(long id, Map<String, ?> t, int[] lat, int[] lon) {
+    static Way way(long id, Map<String, ?> t, int[] lat, int[] lon) { return way(id, t, lat, lon, "de"); }
+
+    static Way way(long id, Map<String, ?> t, int[] lat, int[] lon, String land) {
         if (lat.length < 2 || "yes".equals(t.get("area"))) return null;
         Way w = new Way();
         w.id = id;
@@ -96,8 +101,8 @@ public final class Cell {
         String ref = Limit.str(t, "ref");
         w.name = w.highway.startsWith("motorway") && ref != null ? ref.replace(";", " / ")
                 : name != null ? name : ref != null ? ref.replace(";", " / ") : "";
-        w.limitF = Limit.base(t, true);
-        w.limitB = Limit.base(t, false);
+        w.limitF = Limit.base(t, true, land);
+        w.limitB = Limit.base(t, false, land);
         String c = Limit.str(t, "maxspeed:conditional");
         String cf = Limit.str(t, "maxspeed:forward:conditional");
         String cb = Limit.str(t, "maxspeed:backward:conditional");

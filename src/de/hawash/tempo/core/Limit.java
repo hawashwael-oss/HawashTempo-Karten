@@ -34,16 +34,35 @@ public final class Limit {
         if (m.matches()) return Integer.parseInt(m.group(1));
         switch (v) {
             case "none": case "DE:motorway": return NONE;
-            case "walk": case "DE:walk": case "DE:living_street": return WALK;
+            case "walk": case "DE:walk": case "DE:living_street": case "AT:living_street": return WALK;
             case "signals": case "variable": return VARIABLE;
-            case "DE:urban": return 50;
-            case "DE:rural": return 100;
+            case "DE:urban": case "AT:urban": case "CH:urban": case "FR:urban": case "LU:urban": case "NL:urban": case "DK:urban": case "PL:urban": case "CZ:urban": return 50;
+            case "DE:rural": case "AT:rural": return 100;
+            // Frankreich fehlt: außerorts gilt je nach Departement 80 oder 90. Belgien fehlt: je nach Region 70 oder 90.
+            case "CH:rural": case "NL:rural": case "DK:rural": return 80;
+            case "LU:rural": case "PL:rural": case "CZ:rural": return 90;
+            case "AT:motorway": case "LU:motorway": case "DK:motorway": case "CZ:motorway": return 130;
+            case "CH:motorway": case "BE:motorway": return 120;
+            case "PL:motorway": return 140;
+            default: return UNKNOWN;
+        }
+    }
+
+    /** Verkehrsberuhigter Bereich ohne Zahl am Schild. Unbekanntes Land: lieber nichts anzeigen. */
+    static int living(String land) {
+        if (land == null) return UNKNOWN;
+        switch (land) {
+            case "de": case "at": return WALK;
+            case "nl": case "dk": return 15;
+            case "ch": case "li": case "fr": case "be": case "lu": case "pl": case "cz": return 20;
             default: return UNKNOWN;
         }
     }
 
     /** Limit ohne Zeitregel für eine Fahrtrichtung. */
-    public static int base(Map<String, ?> t, boolean forward) {
+    public static int base(Map<String, ?> t, boolean forward) { return base(t, forward, "de"); }
+
+    static int base(Map<String, ?> t, boolean forward, String land) {
         String highway = str(t, "highway");
         String var = str(t, "maxspeed:variable");
         if (var != null && !"no".equals(var)) return VARIABLE;
@@ -51,7 +70,7 @@ public final class Limit {
         if (n == UNKNOWN) n = parse(str(t, "maxspeed"));
         if (n != UNKNOWN) return n;
         if (str(t, "maxspeed") != null) return UNKNOWN; // Angabe da, aber nicht verständlich
-        if ("living_street".equals(highway)) return WALK;
+        if ("living_street".equals(highway)) return living(land);
         boolean fast = highway != null && (highway.startsWith("motorway") || highway.startsWith("trunk"));
         for (String k : new String[]{"maxspeed:type", "source:maxspeed", "zone:maxspeed", "zone:traffic"}) {
             int d = parse(str(t, k));
