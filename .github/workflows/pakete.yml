@@ -48,7 +48,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
-      max-parallel: 5
+      fail-fast: false
+      max-parallel: 6
       matrix:
         include:
           - { id: at, land: at, name: "Österreich", quelle: "austria" }
@@ -82,7 +83,7 @@ jobs:
           mkdir -p /tmp/p /tmp/k /tmp/aus && javac -encoding UTF-8 -d /tmp/p $(find src -name '*.java')
           sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool >/dev/null
           H='motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified,residential,living_street'
-          C='curl -fsSL --retry 8 --retry-delay 25 --retry-all-errors'; cd /tmp/k; n=0
+          C='curl -fsSL --retry 4 --retry-delay 15 --retry-all-errors'; cd /tmp/k; n=0
           for q in $QUELLE; do
             n=$((n+1)); $C -o l.pbf https://download.geofabrik.de/europe/$q-latest.osm.pbf; $C -o $n.poly https://download.geofabrik.de/europe/$q.poly
             osmium tags-filter l.pbf w/highway=$H nwr/amenity=school,kindergarten -o f-$n.pbf --overwrite
@@ -101,7 +102,7 @@ jobs:
         with: { name: 'paket-${{ matrix.id }}', path: /tmp/aus/, retention-days: 1, compression-level: 0 }
   liste:
     needs: [pakete, ausland]
-    if: ${{ !cancelled() && needs.ausland.result == 'success' && needs.pakete.result != 'failure' }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -109,17 +110,21 @@ jobs:
       - name: Bereitstellen
         env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
         run: |
-          gh release download karten -p liste.json
+          gh release download karten -p liste.json; gh release download karten -p liste2.json -O alt.json || echo '{"pakete":[]}' > alt.json
+          gh release download karten -p orte2.tsv -O alt.tsv || touch alt.tsv
           python3 - <<'P'
           import json,glob
           l=[dict(x,land='de') for x in json.load(open('liste.json'))['pakete']]
-          l+=sorted((json.load(open(f)) for f in glob.glob('a/*.json')),key=lambda x:(x['land'],x['name']))
-          assert len(l)==14+21
+          # War der Kartenserver für ein Land nicht erreichbar, bleibt das alte Paket in der Liste
+          n={x['id']:x for x in json.load(open('alt.json'))['pakete'] if x['land']!='de'}; neu=[json.load(open(f)) for f in glob.glob('a/*.json')]
+          n.update({x['id']:x for x in neu}); l+=sorted(n.values(),key=lambda x:(x['land'],x['name']))
+          print('NEU',len(neu),'GESAMT',len(l)); assert neu
           json.dump({'pakete':l},open('liste2.json','w'),ensure_ascii=False)
           s={}
           for x in l: s[x['land']]=s.get(x['land'],0)+x['bytes']/1048576
           print('SUMME',{k:round(v) for k,v in s.items()})
           P
-          for f in a/*.orte; do sed "s/$/\t$(basename $f .orte | cut -c1-2)/" $f; done | sort > orte2.tsv; wc -l orte2.tsv
+          for f in a/*.orte; do sed "s/$/\t$(basename $f .orte)/" $f; done > neu.tsv
+          cut -f6 neu.tsv | sort -u > ids; (cat neu.tsv; awk -F'\t' 'NR==FNR{d[$1];next} !($6 in d)' ids alt.tsv) | sort > orte2.tsv; wc -l orte2.tsv
           gh release upload karten a/*.zip orte2.tsv --clobber && gh release upload karten liste2.json --clobber
           gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" -q '.artifacts[].id' | while read i; do gh api -X DELETE repos/$GH_REPO/actions/artifacts/$i; done
