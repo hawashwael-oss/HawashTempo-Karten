@@ -49,5 +49,15 @@
  {"id": "lv", "land": "lv", "name": "Lettland", "quelle": "latvia"},
  {"id": "ee", "land": "ee", "name": "Estland", "quelle": "estonia"},
  {"id": "mt", "land": "mt", "name": "Malta", "quelle": "malta"},
- {"id": "cy", "land": "cy", "name": "Zypern", "quelle": "cyprus"}
+ {"id": "cy", "land": "cy", "name": "Zypern", "quelle": "cyprus"},
+ {"id": "tr", "land": "tr", "name": "Türkei", "quelle": "turkey"},
+ {"id": "sy", "land": "sy", "name": "Syrien", "quelle": "asia/syria"},
+ {"id": "lb", "land": "lb", "name": "Libanon", "quelle": "asia/lebanon"},
+ {"id": "jo", "land": "jo", "name": "Jordanien", "quelle": "asia/jordan"},
+ {"id": "il", "land": "il", "name": "Israel und Palästina", "quelle": "asia/israel-and-palestine"},
+ {"id": "iq", "land": "iq", "name": "Irak", "quelle": "asia/iraq"},
+ {"id": "ir", "land": "ir", "name": "Iran", "quelle": "asia/iran"},
+ {"id": "gc", "land": "gc", "name": "Golfstaaten", "quelle": "asia/gcc-states"},
+ {"id": "ye", "land": "ye", "name": "Jemen", "quelle": "asia/yemen"},
+ {"id": "eg", "land": "eg", "name": "Ägypten", "quelle": "africa/egypt"}
 ]

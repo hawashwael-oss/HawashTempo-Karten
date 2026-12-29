@@ -72,7 +72,8 @@ jobs:
           H='motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified,residential,living_street'
           C='curl -fsSL --retry 4 --retry-delay 15 --retry-all-errors'; cd /tmp/k; n=0
           for q in $QUELLE; do
-            n=$((n+1)); $C -o l.pbf https://download.geofabrik.de/europe/$q-latest.osm.pbf; $C -o $n.poly https://download.geofabrik.de/europe/$q.poly
+            n=$((n+1)); case $q in asia/*|africa/*) ;; *) q=europe/$q;; esac
+            $C -o l.pbf https://download.geofabrik.de/$q-latest.osm.pbf; $C -o $n.poly https://download.geofabrik.de/$q.poly
             osmium tags-filter l.pbf w/highway=$H nwr/amenity=school,kindergarten -o f-$n.pbf --overwrite
             osmium tags-filter l.pbf n/place=city,town -o o-$n.pbf --overwrite; rm l.pbf
           done
