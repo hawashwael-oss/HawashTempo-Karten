@@ -44,6 +44,17 @@ public final class Limit {
             case "AT:motorway": case "LU:motorway": case "DK:motorway": case "CZ:motorway": return 130;
             case "CH:motorway": case "BE:motorway": return 120;
             case "PL:motorway": return 140;
+            // Nur eindeutige Fälle. Es fehlen zum Beispiel Griechenland und Irland (Regeln geändert), Spanien innerorts (20, 30 oder 50) und das Baltikum außerorts (Schotter).
+            case "IT:urban": case "PT:urban": case "SE:urban": case "NO:urban": case "FI:urban": case "IS:urban": case "SK:urban": case "HU:urban": case "SI:urban": case "HR:urban": case "BA:urban": case "RS:urban": case "MK:urban": case "BG:urban": case "RO:urban": case "MD:urban": case "UA:urban": case "LT:urban": case "LV:urban": case "EE:urban": return 50;
+            case "BY:urban": return 60;
+            case "SE:rural": return 70;
+            case "NO:rural": case "FI:rural": case "BA:rural": case "RS:rural": return 80;
+            case "IT:rural": case "ES:rural": case "PT:rural": case "SK:rural": case "HU:rural": case "SI:rural": case "BG:rural": case "RO:rural": case "MD:rural": case "UA:rural": case "BY:rural": return 90;
+            case "ES:motorway": case "PT:motorway": case "IE:motorway": return 120;
+            case "IT:motorway": case "SK:motorway": case "HU:motorway": case "SI:motorway": case "HR:motorway": case "BA:motorway": case "RS:motorway": case "GR:motorway": case "RO:motorway": case "UA:motorway": return 130;
+            case "BG:motorway": return 140;
+            case "GB:nsl_single": return 97; // 60 mph
+            case "GB:nsl_dual": case "GB:motorway": return 113; // 70 mph
             default: return UNKNOWN;
         }
     }
@@ -52,9 +63,9 @@ public final class Limit {
     static int living(String land) {
         if (land == null) return UNKNOWN;
         switch (land) {
-            case "de": case "at": return WALK;
+            case "de": case "at": case "se": case "no": case "hr": case "rs": return WALK;
             case "nl": case "dk": return 15;
-            case "ch": case "li": case "fr": case "be": case "lu": case "pl": case "cz": return 20;
+            case "ch": case "li": case "fr": case "be": case "lu": case "pl": case "cz": case "es": case "fi": case "hu": case "by": case "ua": return 20;
             default: return UNKNOWN;
         }
     }
