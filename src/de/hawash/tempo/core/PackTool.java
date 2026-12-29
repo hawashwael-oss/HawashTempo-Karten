@@ -166,7 +166,10 @@ public final class PackTool {
             try { pop = Long.parseLong(String.valueOf(t.get("population")).replaceAll("[^0-9]", "")); } catch (NumberFormatException ignored) { }
             boolean city = "city".equals(t.get("place"));
             if (!city && pop > 0 && pop < 5000) continue;
-            String n = (String) t.get("name"), de = t.get("name:de") instanceof String ? (String) t.get("name:de") : n;
+            String n = (String) t.get("name"), de = n;
+            // Griechische und kyrillische Namen sonst in lateinischer Schrift
+            String[] other = n.matches(".*[\\u0370-\\uffff].*") ? new String[]{"name:de", "name:en", "int_name", "name:sr-Latn"} : new String[]{"name:de"};
+            for (String k : other) if (t.get(k) instanceof String) { de = (String) t.get(k); break; }
             r.add((city ? pop > 400000 ? 0 : 1 : 2) + String.format(Locale.ROOT, "\t%.4f\t%.4f\t%s\t%s", (Double) c.get(1), (Double) c.get(0), de.replace('\t', ' '), n.replace('\t', ' ')));
         }
         java.util.Collections.sort(r);
