@@ -45,3 +45,14 @@ jobs:
           P
       - uses: actions/upload-artifact@v4
         with: { name: 'b-${{ matrix.l }}', path: '*.tsv', retention-days: 1 }
+  liste:
+    needs: land
+    runs-on: ubuntu-latest
+    permissions: { contents: write, actions: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: a, merge-multiple: true }
+      - env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: |
+          test $(ls a/*.tsv | wc -l) = 9 && cat a/*.tsv | sort > blitzer2.tsv && wc -l blitzer2.tsv && gh release upload karten blitzer2.tsv --clobber
+          gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" -q '.artifacts[].id' | while read i; do gh api -X DELETE repos/$GH_REPO/actions/artifacts/$i; done
